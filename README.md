@@ -131,7 +131,7 @@ The following settings can be changed by the host through the developer console.
 
 ## Examples
 
-- `omg_refresh_limit 50`: Allows all players to collectively refresh their extra abilities up to 30 times per game.
+- `omg_refresh_limit 50`: Allows all players to collectively refresh their extra abilities up to 50 times per game.
 - `omg_refresh_limit 0`: Disables manual player refreshes.
 - `omg_refresh_deadline 20`: Allows manual refreshes during the first 20 minutes of the game.
 - `omg_refresh_limit 50; omg_refresh_deadline 20`: Allows 50 shared manual refreshes within the first 20 minutes.
