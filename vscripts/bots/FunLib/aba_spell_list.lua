@@ -15240,7 +15240,7 @@ X['SpellsMap'] = {
         type    = X.SPELL_TYPE_ULTIMATE,
         banned  = false,
         weight  = 0.4,
-        roles   = { melee=1, range=1, rightclicker=1, caster=0 },
+        roles   = { melee=1, range=0, rightclicker=1, caster=0 },
         tags    = {
             ['carry']     = 1,
             ['disabler']  = 0,
