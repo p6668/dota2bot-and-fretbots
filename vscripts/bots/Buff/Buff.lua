@@ -183,13 +183,22 @@ function Buff:Init()
     BuffGodmode.DifficultyMultiplier = tMode.DifficultyMultiplier
     bBuffFlags.godmode = BuffGodmode
 
-    -- How many times each player may use '-omgrefresh'. Set in the console with 'omg_refresh_limit <n>'.
-    -- Globals, so the convar is registered once and the used counts survive script_reload_code.
+    -- How many times all players combined may use '-omgrefresh'. Set in the console with 'omg_refresh_limit <n>'.
+    -- Globals, so the convar is registered once and the shared used count survives script_reload_code.
     if not BuffRefreshConvarRegistered then
-        Convars:RegisterConvar('omg_refresh_limit', '10', "Times each player may use -omgrefresh (OMG modes)", 0)
+        Convars:RegisterConvar('omg_refresh_limit', '10', "Total shared uses of -omgrefresh per match (OMG modes)", 0)
         BuffRefreshConvarRegistered = true
     end
-    if BuffRefreshUsed == nil then BuffRefreshUsed = {} end
+    -- Migrate old per-player counts on hot reload, without restoring spent uses.
+    if type(BuffRefreshUsed) == 'table' then
+        local nTotal = 0
+        for _, nCount in pairs(BuffRefreshUsed) do
+            if type(nCount) == 'number' then nTotal = nTotal + nCount end
+        end
+        BuffRefreshUsed = nTotal
+    elseif type(BuffRefreshUsed) ~= 'number' then
+        BuffRefreshUsed = 0
+    end
 
     -- '-omgrefresh' stops working this many minutes after the game clock starts. Set in the console with
     -- 'omg_refresh_deadline <minutes>'.
@@ -223,17 +232,17 @@ function Buff:Init()
             return
         end
 
-        local nLimit = math.max(Convars:GetInt('omg_refresh_limit') or 10, 0)
-        local nUsed = BuffRefreshUsed[nPlayerID] or 0
+        local nLimit = math.max(Convars:GetInt('omg_refresh_limit') or 25, 0)
+        local nUsed = BuffRefreshUsed
         if nUsed >= nLimit then
-            GameRules:SendCustomMessage(sPlayerName..': no -omgrefresh left (limit '..nLimit..').', 0, 0)
+            GameRules:SendCustomMessage(sPlayerName..': shared -omgrefresh limit reached ('..nUsed..'/'..nLimit..' used).', 0, 0)
             return
         end
 
         local hero = PlayerResource:GetSelectedHeroEntity(nPlayerID)
         if SpellMode.RequestRefresh(hero) then
-            BuffRefreshUsed[nPlayerID] = nUsed + 1
-            GameRules:SendCustomMessage('Refreshing '..sPlayerName..'\'s extra spells... ('..(nLimit - nUsed - 1)..' left)', 0, 0)
+            BuffRefreshUsed = nUsed + 1
+            GameRules:SendCustomMessage('Refreshing '..sPlayerName..'\'s extra spells... ('..(nLimit - nUsed - 1)..' shared uses left)', 0, 0)
         else
             GameRules:SendCustomMessage(sPlayerName..': your extra spells aren\'t ready (not handed out yet, or a refresh is in progress).', 0, 0)
         end
