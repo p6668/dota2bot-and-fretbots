@@ -186,7 +186,7 @@ function Buff:Init()
     -- How many times all players combined may use '-omgrefresh'. Set in the console with 'omg_refresh_limit <n>'.
     -- Globals, so the convar is registered once and the shared used count survives script_reload_code.
     if not BuffRefreshConvarRegistered then
-        Convars:RegisterConvar('omg_refresh_limit', '10', "Total shared uses of -omgrefresh per match (OMG modes)", 0)
+        Convars:RegisterConvar('omg_refresh_limit', '25', "Total shared uses of -omgrefresh per match (OMG modes)", 0)
         BuffRefreshConvarRegistered = true
     end
     -- Migrate old per-player counts on hot reload, without restoring spent uses.

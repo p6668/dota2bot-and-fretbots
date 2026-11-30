@@ -7416,6 +7416,7 @@ X['SpellsMap'] = {
         owner   = 'npc_dota_hero_luna',
         type    = X.SPELL_TYPE_BASIC,
         banned  = false,
+        botBanned = true, -- humans only
         weight  = 1.0,
         roles   = { melee=1, range=1, rightclicker=1, caster=0 },
         tags    = {
