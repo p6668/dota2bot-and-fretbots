@@ -60,7 +60,7 @@ local HeroBuild = {
                 "item_bloodthorn",--
                 "item_nullifier",--
                 "item_ultimate_scepter_2",
-                "item_angels_demise",--
+                "item_sheepstick",--
                 "item_moon_shard",
                 "item_travel_boots_2",--
             },
@@ -137,15 +137,14 @@ local HeroBuild = {
 			
 				"item_tranquil_boots",
 				"item_magic_wand",
-                "item_phylactery",
-                "item_solar_crest",--
                 "item_ancient_janggo",
+                "item_solar_crest",--
                 "item_glimmer_cape",--
 				"item_aghanims_shard",
-                "item_boots_of_bearing",--
                 "item_lotus_orb",--
+                "item_boots_of_bearing",--
+                "item_octarine_core",--
                 "item_shivas_guard",--
-                "item_angels_demise",--
 				"item_ultimate_scepter_2",
 				"item_moon_shard",
 			},
@@ -176,15 +175,14 @@ local HeroBuild = {
 			
 				"item_arcane_boots",
 				"item_magic_wand",
-                "item_phylactery",
-                "item_solar_crest",--
                 "item_mekansm",
+                "item_solar_crest",--
                 "item_glimmer_cape",--
 				"item_aghanims_shard",
-                "item_guardian_greaves",--
                 "item_lotus_orb",--
+                "item_guardian_greaves",--
+                "item_octarine_core",--
                 "item_shivas_guard",--
-                "item_angels_demise",--
 				"item_ultimate_scepter_2",
 				"item_moon_shard",
 			},
@@ -199,7 +197,6 @@ local sSelectedBuild = HeroBuild[sRole][RandomInt(1, #HeroBuild[sRole])]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 local nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list

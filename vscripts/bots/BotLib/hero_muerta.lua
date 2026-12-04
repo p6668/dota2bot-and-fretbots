@@ -172,7 +172,6 @@ local sSelectedBuild = HeroBuild[sRole][RandomInt(1, #HeroBuild[sRole])]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 local nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list
@@ -213,6 +212,8 @@ local PierceTheVeilDesire
 local bAttacking = false
 local botTarget, botHP
 local nAllyHeroes, nEnemyHeroes
+
+local fSpectralSlugTime = 0
 
 function X.SkillsComplement()
     bot = GetBot()
@@ -256,6 +257,10 @@ function X.SkillsComplement()
     SpectralSlugDesire, SpectralSlugTarget = X.ConsiderSpectralSlug()
     if SpectralSlugDesire > 0
     then
+        local nCastPoint = SpectralSlug:GetCastPoint()
+        local nSpeed = SpectralSlug:GetSpecialValueInt('projectile_speed')
+        fSpectralSlugTime = DotaTime() + (GetUnitToUnitDistance(bot, SpectralSlugTarget) / nSpeed) + nCastPoint
+
         J.SetQueuePtToINT(bot, false)
         bot:ActionQueue_UseAbilityOnEntity(SpectralSlug, SpectralSlugTarget)
         return
@@ -657,7 +662,9 @@ function X.ConsiderPartingShot()
 end
 
 function X.ConsiderSpectralSlug()
-    if not J.CanCastAbility(SpectralSlug) then
+    if not J.CanCastAbility(SpectralSlug)
+    or DotaTime() < fSpectralSlugTime + 1.0
+    then
         return BOT_ACTION_DESIRE_NONE
     end
 
@@ -674,6 +681,7 @@ function X.ConsiderSpectralSlug()
 		and J.CanCastOnTargetAdvanced(enemyHero)
         and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
         and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+        and not enemyHero:HasModifier('modifier_muerta_spectral_slug_ethereal')
         and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
 		then

@@ -168,7 +168,6 @@ local sSelectedBuild = HeroBuild[sRole][RandomInt(1, #HeroBuild[sRole])]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 local nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list
@@ -518,6 +517,8 @@ function X.ConsiderFiendsGate()
             end
 		end
 	end
+
+    if true then return BOT_ACTION_DESIRE_NONE end -- 7.42+ removed 'abyssal_underlord_portal_warp' (and others) from bots spell list ; adding it via vscript doesn't work
 
     local tAverageDistance = {0, 0, 0}
     local tPushCount = {0, 0, 0}

@@ -114,18 +114,22 @@ local HeroBuild = {
 
                 "item_phase_boots",
                 "item_magic_wand",
-                "item_bfury",--
-                "item_heavens_halberd",--
+                "item_vladmir",
                 "item_black_king_bar",--
+                "item_heavens_halberd",
                 "item_assault",--
                 "item_nullifier",--
+                "item_skypiercer",--
+                "item_satanic",--
                 "item_moon_shard",
                 "item_ultimate_scepter_2",
                 "item_aghanims_shard",
                 "item_travel_boots_2",--
             },
             ['sell_list'] = {
+                "item_quelling_blade", "item_assault",
                 "item_magic_wand", "item_nullifier",
+                "item_vladmir", "item_satanic",
             },
         },
     },
@@ -159,7 +163,6 @@ local sSelectedBuild = HeroBuild[sRole][RandomInt(1, #HeroBuild[sRole])]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 local nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list

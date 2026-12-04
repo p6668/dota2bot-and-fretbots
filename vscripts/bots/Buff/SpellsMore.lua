@@ -576,7 +576,7 @@ end
 
 -- the hero's clicker type ({r, c}); humans: right-clicker/caster if the hero is one in any position
 local function GetClickerRole(hero, nPos)
-    local tClicker = Role['hero_roles'][hero:GetUnitName()]['clicker']
+    local tClicker = Role['hero_roles'][hero:GetUnitName()]['other']['clicker']
     if UsesPosition(hero) then return tClicker[nPos] end
 
     local tRole = { r = 0, c = 0 }
@@ -837,23 +837,6 @@ local function RemoveOutsidePlaceholders(hero)
     end
 end
 
--- DIAGNOSTIC ONLY (nothing is changed): report every slot that points at the same ability after SetAbilityByIndex,
--- to find out whether it leaves a copy on the old slot. Removing such a copy by deleting abilities left dangling
--- slots behind and broke the script, so it is not touched.
-local function ReportAbilityCopies(hero, hAbility)
-    local tSlots = {}
-    for i = 0, hero:GetAbilityCount() - 1 do
-        local hSlot = hero:GetAbilityByIndex(i)
-        if hSlot and hSlot == hAbility then tSlots[#tSlots + 1] = i end
-    end
-    if #tSlots > 1 then
-        local sMsg = string.format('[SpellsMore] %s sits on %d slots after SetAbilityByIndex: %s',
-            hAbility:GetAbilityName(), #tSlots, table.concat(tSlots, ', '))
-        print(sMsg)
-        GameRules:SendCustomMessage(sMsg, 0, 0)
-    end
-end
-
 -- put an ability on a key that has NO ability at all (nil). SwapAbilities needs two abilities and AddAbility only
 -- adds after the last one, so neither can fill such a slot; SetAbilityByIndex can. Returns true if the ability
 -- really sits on that slot afterwards. Hidden/activated flags are put back as they were.
@@ -863,8 +846,6 @@ local function SetAbilityOnEmptyKey(hero, hAbility, nSlot)
 
     local ok = pcall(function() hero:SetAbilityByIndex(hAbility, nSlot) end)
     local bPlaced = ok and GetAbilityIndex(hero, sName) == nSlot
-
-    if bPlaced then ReportAbilityCopies(hero, hAbility) end
 
     hAbility:SetHidden(bHidden); hAbility:SetActivated(bActivated)
     return bPlaced

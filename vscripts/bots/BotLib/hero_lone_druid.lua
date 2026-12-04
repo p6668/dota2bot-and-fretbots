@@ -59,7 +59,7 @@ local HeroBuild = {
                 "item_ultimate_scepter",
                 "item_recipe_ultimate_scepter_2",
                 
-                "item_vladmir",--ld
+                "item_ristuls_devotion",--ld
                 "item_butterfly",--ld
                 "item_nullifier",--ld
                 "item_moon_shard",
@@ -178,7 +178,7 @@ local HeroBuild = {
                 "item_ultimate_scepter",
                 "item_recipe_ultimate_scepter_2",
                 
-                "item_vladmir",--ld
+                "item_ristuls_devotion",--ld
                 "item_butterfly",--ld
                 "item_nullifier",--ld
                 "item_moon_shard",
@@ -305,7 +305,6 @@ end
 
 local nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 local nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list

@@ -224,7 +224,6 @@ sSelectedBuild = HeroBuild[sRole][RandomInt(1, #HeroBuild[sRole])]
 
 nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list
@@ -274,7 +273,7 @@ local nSTRRatio = 1
 local AGI_BASE = 33
 local STR_BASE = 23
 local AGI_GROWTH_RATE = 4.2
-local STR_GROWTH_RATE = 2.6
+local STR_GROWTH_RATE = 2.8
 
 -- do similar thing as Rubick's
 local function HandleSpell(spell)
@@ -1309,7 +1308,6 @@ function X.SetAbilityBuild()
 
     nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
     nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
     X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalentList, nTalentBuildList )
 end

@@ -152,7 +152,6 @@ local sSelectedBuild = HeroBuild[sRole][RandomInt(1, #HeroBuild[sRole])]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 local nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list
@@ -286,6 +285,29 @@ function X.ConsiderBladeFury()
 				then
 					return BOT_ACTION_DESIRE_HIGH
 				end
+			end
+
+            local dmgA, dmgM = 0, 0
+            for _, enemyHero in pairs(nEnemyHeroes) do
+                if J.IsValidHero(enemyHero) then
+                    local enemyHeroAttackTarget = enemyHero:GetAttackTarget()
+                    if enemyHeroAttackTarget == bot or bot:WasRecentlyDamagedByHero(enemyHero, 2.0) then
+                        local eta = (GetUnitToUnitDistance(bot, enemyHero) - enemyHero:GetAttackRange()) / enemyHero:GetCurrentMovementSpeed()
+						local fReachFrac = Clamp(((nDuration - eta) / nDuration), 0, 1)
+                        local enemyDamageA = enemyHero:GetEstimatedDamageToTarget(true, bot, nDuration, DAMAGE_TYPE_ALL) * fReachFrac
+                        local enemyDamageM = enemyHero:GetEstimatedDamageToTarget(true, bot, nDuration, DAMAGE_TYPE_MAGICAL) * fReachFrac
+                        if J.IsDisabled(enemyHero) then
+                            enemyDamageA, enemyDamageM = enemyDamageA*0.5, enemyDamageM*0.5
+                        end
+                        dmgA, dmgM = enemyDamageA, enemyDamageM
+                    end
+                end
+            end
+
+            if (dmgM > bot:GetHealth())
+            or (dmgA > bot:GetHealth() and (bot:GetCurrentMovementSpeed() < 200 or J.IsDisabled(bot)))
+            then
+				return BOT_ACTION_DESIRE_HIGH
 			end
 		end
 
