@@ -148,7 +148,6 @@ local sSelectedBuild = HeroBuild[sRole][RandomInt(1, #HeroBuild[sRole])]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 local nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list
@@ -174,7 +173,7 @@ end
 
 local Swashbuckle       = bot:GetAbilityByName('pangolier_swashbuckle')
 local ShieldCrash       = bot:GetAbilityByName('pangolier_shield_crash')
--- local LuckyShot         = bot:GetAbilityByName('pangolier_luckyshot')
+-- local LuckyShot         = bot:GetAbilityByName('pangolier_lucky_shot')
 local RollUp            = bot:GetAbilityByName('pangolier_rollup')
 local EndRollUp         = bot:GetAbilityByName('pangolier_rollup_stop')
 local RollingThunder    = bot:GetAbilityByName('pangolier_gyroshell')

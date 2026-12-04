@@ -80,15 +80,16 @@ local HeroBuild = {
                 "item_solar_crest",--
                 "item_boots_of_bearing",--
                 "item_aghanims_shard",
+                "item_heavens_halberd",
                 "item_shivas_guard",--
-                "item_heavens_halberd",--
                 "item_ultimate_scepter_2",
                 "item_wind_waker",--
                 "item_heart",--
+                "item_skypiercer",--
                 "item_moon_shard",
             },
             ['sell_list'] = {
-                "item_magic_wand", "item_heavens_halberd",
+                "item_magic_wand", "item_shivas_guard",
                 "item_force_staff", "item_wind_waker",
                 "item_blade_mail", "item_heart",
             },
@@ -122,15 +123,16 @@ local HeroBuild = {
                 "item_solar_crest",--
                 "item_guardian_greaves",--
                 "item_aghanims_shard",
+                "item_heavens_halberd",
                 "item_shivas_guard",--
-                "item_heavens_halberd",--
                 "item_ultimate_scepter_2",
                 "item_wind_waker",--
                 "item_heart",--
+                "item_skypiercer",--
                 "item_moon_shard",
             },
             ['sell_list'] = {
-                "item_magic_wand", "item_heavens_halberd",
+                "item_magic_wand", "item_shivas_guard",
                 "item_force_staff", "item_wind_waker",
                 "item_blade_mail", "item_heart",
             },
@@ -142,7 +144,6 @@ local sSelectedBuild = HeroBuild[sRole][RandomInt(1, #HeroBuild[sRole])]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 local nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list

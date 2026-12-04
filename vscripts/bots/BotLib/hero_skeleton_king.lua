@@ -40,11 +40,11 @@ local HeroBuild = {
 				"item_radiance",--
 				"item_blink",
 				"item_black_king_bar",--
-				"item_ultimate_scepter_2",
 				"item_assault",--
 				"item_aghanims_shard",
 				"item_abyssal_blade",--
 				"item_swift_blink",--
+				"item_ultimate_scepter_2",
 				"item_moon_shard",
 				"item_travel_boots_2",--
 			},
@@ -77,18 +77,17 @@ local HeroBuild = {
 				"item_desolator",--
 				"item_blink",
 				"item_black_king_bar",--
-				"item_ultimate_scepter_2",
 				"item_assault",--
 				"item_aghanims_shard",
 				"item_abyssal_blade",--
-				"item_swift_blink",--
+				"item_berserkers_sabatons",--
 				"item_moon_shard",
-				"item_travel_boots_2",--
+				"item_swift_blink",--
+				"item_ultimate_scepter_2",
 			},
             ['sell_list'] = {
 				"item_quelling_blade", "item_black_king_bar",
 				"item_magic_wand", "item_assault",
-				"item_armlet", "item_abyssal_blade",
 			},
         },
     },
@@ -128,11 +127,11 @@ local HeroBuild = {
 				"item_radiance",--
 				"item_blink",
 				"item_black_king_bar",--
-				"item_ultimate_scepter_2",
 				"item_assault",--
 				"item_aghanims_shard",
 				"item_abyssal_blade",--
 				"item_swift_blink",--
+				"item_ultimate_scepter_2",
 				"item_moon_shard",
 				"item_travel_boots_2",--
 			},
@@ -165,18 +164,17 @@ local HeroBuild = {
 				"item_desolator",--
 				"item_blink",
 				"item_black_king_bar",--
-				"item_ultimate_scepter_2",
 				"item_assault",--
 				"item_aghanims_shard",
 				"item_abyssal_blade",--
-				"item_swift_blink",--
+				"item_berserkers_sabatons",--
 				"item_moon_shard",
-				"item_travel_boots_2",--
+				"item_swift_blink",--
+				"item_ultimate_scepter_2",
 			},
             ['sell_list'] = {
 				"item_quelling_blade", "item_black_king_bar",
 				"item_magic_wand", "item_assault",
-				"item_armlet", "item_abyssal_blade",
 			},
         },
     },
@@ -210,7 +208,6 @@ local sSelectedBuild = HeroBuild[sRole][RandomInt(1, #HeroBuild[sRole])]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(J.Skill.GetRandomBuild(sSelectedBuild.talent))
 local nAbilityBuildList = J.Skill.GetRandomBuild(sSelectedBuild.ability)
-nAbilityBuildList = J.Skill.ReplaceUltimateIndex(nAbilityBuildList, sAbilityList)
 
 X['sBuyList'] = sSelectedBuild.buy_list
 X['sSellList'] = sSelectedBuild.sell_list
