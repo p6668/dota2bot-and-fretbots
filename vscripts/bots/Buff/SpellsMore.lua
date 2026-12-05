@@ -300,71 +300,75 @@ local function PrecacheUnits(nTeams, nAbilitiesBasic, nAbilitiesUltimate)
 end
 
 -- having spells from a lobby hero is allowed; too much ban shrinks the pool
+-- from the original author: picks from a list of eligible candidates (no repeats, uniform random if every score is 0),
+-- and puts Shard/Scepter spells last, higher scores first
 local function GetAbilityBuild(hero, nAbilityCount, hAbilityList, bAllowDuplicate)
-    local abilityList = {}
-    local total = 0
-    for spell, value in pairs(hAbilityList) do
-        if bAllowDuplicate or not AbilityPickedList[spell] then
-            total = total + value
+    local tAbilityList = {}
+    local tPickedHere = {}
+
+    local function IsEligible(spell)
+        if tPickedHere[spell] then return false end
+        if not bAllowDuplicate and AbilityPickedList[spell] then return false end
+
+        for i = 0, hero:GetAbilityCount() - 1 do
+            local hAbility = hero:GetAbilityByIndex(i)
+            if hAbility and IsIncompatible(hAbility:GetAbilityName(), spell.name) then return false end
         end
+
+        for s, _ in pairs(tPickedHere) do if IsIncompatible(s.name, spell.name) then return false end end
+        for s, _ in pairs(AbilityPickedList) do if IsIncompatible(s.name, spell.name) then return false end end
+
+        return true
     end
 
-    if total <= 0 then return abilityList end
+    while #tAbilityList < nAbilityCount do
+        local tCandidates, nTotal = {}, 0
+        for spell, value in pairs(hAbilityList) do
+            if IsEligible(spell) then
+                table.insert(tCandidates, { spell = spell, value = value })
+                nTotal = nTotal + value
+            end
+        end
 
-    local MAX_ATTEMPTS = 10000
-    local nAttempts = 0
-
-    while #abilityList < nAbilityCount do
-        nAttempts = nAttempts + 1
-        if nAttempts > MAX_ATTEMPTS then
-            print('GetAbilityBuild: giving up, no eligible candidates left for ' .. hero:GetUnitName())
+        if #tCandidates == 0 then
+            print('GetAbilityBuild: no eligible candidates left for ' .. hero:GetUnitName())
             break
         end
 
-        local pAccum = 0
-        local pRoll = RandomFloat(0, 1)
-
-        for spell, value in pairs(hAbilityList) do
-            local bSkip = false
-            for i = 0, hero:GetAbilityCount() - 1 do
-                local hAbility = hero:GetAbilityByIndex(i)
-                if hAbility and IsIncompatible(hAbility:GetAbilityName(), spell.name) then
-                    bSkip = true
-                    break
-                end
+        local chosen
+        if nTotal <= 0 then
+            chosen = tCandidates[RandomInt(1, #tCandidates)].spell
+        else
+            local pAccum = 0
+            local pRoll = RandomFloat(0, nTotal)
+            for _, c in ipairs(tCandidates) do
+                pAccum = pAccum + c.value
+                if pRoll <= pAccum then chosen = c.spell break end
             end
 
-            if not bSkip then
-                for s, _ in pairs(AbilityPickedList) do
-                    if IsIncompatible(s.name, spell.name) then
-                        bSkip = true
-                        break
-                    end
-                end
-            end
-
-            -- never pick the same spell twice for one hero (bAllowDuplicate only lets different heroes share a spell);
-            -- a repeated pick used to be dropped later by HasAbility, leaving the hero with fewer new spells
-            if not bSkip then
-                for i = 1, #abilityList do
-                    if abilityList[i] == spell then bSkip = true break end
-                end
-            end
-
-            if not bSkip and (bAllowDuplicate or not AbilityPickedList[spell]) then
-                pAccum = pAccum + (value / total)
-                if pRoll <= pAccum then
-                    table.insert(abilityList, spell)
-                    if not AbilityPickedList[spell] then AbilityPickedList[spell] = true end
-                    break
-                end
-            end
-
-            if #abilityList == nAbilityCount then break end
+            chosen = chosen or tCandidates[#tCandidates].spell
         end
+
+        table.insert(tAbilityList, chosen)
+        tPickedHere[chosen] = true
+        AbilityPickedList[chosen] = true
     end
 
-    return abilityList
+    local function IsNonBasic(spell)
+        return HasFlag(spell.type, SPL.SPELL_AGHANIMS_SHARD)
+            or HasFlag(spell.type, SPL.SPELL_AGHANIMS_SCEPTER)
+    end
+
+    -- by what scored hgher, push shard/scepter to the back
+    if hAbilityList then
+        table.sort(tAbilityList, function(a, b)
+            local sa, sb = IsNonBasic(a), IsNonBasic(b)
+            if sa ~= sb then return not sa end
+            return hAbilityList[a] > hAbilityList[b]
+        end)
+    end
+
+    return tAbilityList
 end
 
 -- pos-to-role relevance: which roles matter when picking for this pos
@@ -576,7 +580,9 @@ end
 
 -- the hero's clicker type ({r, c}); humans: right-clicker/caster if the hero is one in any position
 local function GetClickerRole(hero, nPos)
-    local tClicker = Role['hero_roles'][hero:GetUnitName()]['other']['clicker']
+    -- newer aba_role.lua keeps it under ['other']; older ones at the top level of the hero's roles
+    local tHeroRoles = Role['hero_roles'][hero:GetUnitName()]
+    local tClicker = (tHeroRoles['other'] and tHeroRoles['other']['clicker']) or tHeroRoles['clicker']
     if UsesPosition(hero) then return tClicker[nPos] end
 
     local tRole = { r = 0, c = 0 }
@@ -837,6 +843,23 @@ local function RemoveOutsidePlaceholders(hero)
     end
 end
 
+-- DIAGNOSTIC ONLY (nothing is changed): report every slot that points at the same ability after SetAbilityByIndex,
+-- to find out whether it leaves a copy on the old slot. Removing such a copy by deleting abilities left dangling
+-- slots behind and broke the script, so it is not touched.
+local function ReportAbilityCopies(hero, hAbility)
+    local tSlots = {}
+    for i = 0, hero:GetAbilityCount() - 1 do
+        local hSlot = hero:GetAbilityByIndex(i)
+        if hSlot and hSlot == hAbility then tSlots[#tSlots + 1] = i end
+    end
+    if #tSlots > 1 then
+        local sMsg = string.format('[SpellsMore] %s sits on %d slots after SetAbilityByIndex: %s',
+            hAbility:GetAbilityName(), #tSlots, table.concat(tSlots, ', '))
+        print(sMsg)
+        GameRules:SendCustomMessage(sMsg, 0, 0)
+    end
+end
+
 -- put an ability on a key that has NO ability at all (nil). SwapAbilities needs two abilities and AddAbility only
 -- adds after the last one, so neither can fill such a slot; SetAbilityByIndex can. Returns true if the ability
 -- really sits on that slot afterwards. Hidden/activated flags are put back as they were.
@@ -846,6 +869,8 @@ local function SetAbilityOnEmptyKey(hero, hAbility, nSlot)
 
     local ok = pcall(function() hero:SetAbilityByIndex(hAbility, nSlot) end)
     local bPlaced = ok and GetAbilityIndex(hero, sName) == nSlot
+
+    if bPlaced then ReportAbilityCopies(hero, hAbility) end
 
     hAbility:SetHidden(bHidden); hAbility:SetActivated(bActivated)
     return bPlaced
@@ -1063,6 +1088,9 @@ local function AddNewSpell(hero, sAbilityName, bBasic, tHelpers)
     hero:AddAbility(sAbilityName)
 
     if bBasic then
+        -- un-hide, general (some spells come hidden)
+        SetAbilityHidden(hero, sAbilityName, false)
+
         -- invoker spells start at level 1, de-activate it first
         if string.find(sAbilityName, 'invoker_') then
             SetAbilityHidden(hero, sAbilityName, false)
