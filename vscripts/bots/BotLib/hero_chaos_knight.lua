@@ -55,8 +55,7 @@ local HeroBuild = {
 				"item_aghanims_shard",
 				"item_heart",--
 				"item_moon_shard",
-				"item_berserkers_sabatons",--
-				"item_ultimate_scepter_2",
+				"item_berserkers_sabatons",
 			},
             ['sell_list'] = {
 				"item_quelling_blade", "item_manta",
@@ -115,9 +114,8 @@ local HeroBuild = {
 				"item_heart",--
 				"item_nullifier",--
 				"item_moon_shard",
-				"item_berserkers_sabatons",--
-				"item_ultimate_scepter_2",
-			},
+				"item_berserkers_sabatons",
+            },
             ['sell_list'] = {
 				"item_quelling_blade", "item_black_king_bar",
 				"item_bracer", "item_assault",

@@ -38,7 +38,7 @@ function Stats.UpdateStats(bot, godmode)
         return false
     elseif gameTime > 30 and gameTime <=40 then
         local stat
-        local bonus = unitStats * 1 -- add 1 stats per min
+        local bonus = unitStats * 0.5 -- add 1 stats per min
         stat = bot:GetBaseStrength()
         bot:SetBaseStrength(stat + bonus)
         stat = bot:GetBaseAgility()
