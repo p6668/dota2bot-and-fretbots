@@ -31,9 +31,9 @@ alias OMGRefresh "sv_cheats 1; script_reload_code bots/Buff/mode/refresh"
 | `OMGRA`  | Like `OMG`, but every hero's extra spells are re-rolled each time it dies |
 | `Normal` | Normal game (no extra spells), full XP bonus |
 | `Random` | Any of the modes above at random |
-| `OMGRefresh` | In-game, OMG modes only: re-roll every hero's extra spells (any number of times) |
+| `OMGRefresh` | In-game, OMG modes only: re-roll unlocked heroes' extra spells (or all heroes in OMGRA modes) |
 
-- Any player can type `-omgrefresh` in **chat** (any OMG mode, after pre-game starts) to re-roll only their own hero's extra spells. No console needed. Each player gets 2 uses by default; after an OMG mode command has been typed, the host can change this in the console with `omg_refresh_limit <n>` (e.g. `omg_refresh_limit 5`, `0` disables it). It can be changed at any time, and uses already spent still count.
+- Any player can type `-omgrefresh` in **chat** (any OMG mode, after pre-game starts) to re-roll only their own hero's extra spells. No console needed. In normal OMG modes, `-omgrefresh` and `-spell` are unlimited until you spend your first skill point or reach level 4 (at which point your spells lock and precache); `-omgrefreshbot` works until `0:00` (or level 4). In OMGRA modes, manual `-omgrefresh` uses `omg_refresh_limit` (default 15 shared) and `omg_refresh_deadline` (default 10 minutes).
 
 - You can change your mind during the pick phase: just type another command. Once pre-game starts the mode is locked.
 - The old `sv_cheats 1; script_reload_code bots/Buff/buff` still works and behaves like `Random`.
