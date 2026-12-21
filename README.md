@@ -77,23 +77,23 @@ The following commands are available in all OMG game modes. Enter them in the **
 
 Re-rolls only the extra abilities of the player who enters the command.
 
-- By default, all players share a total of **25 refreshes per game**.
-- The refresh limit is shared across both teams, rather than assigned individually to each player.
-- Each successfully accepted refresh request consumes one shared refresh.
-- Disconnecting, reconnecting, or reloading the script does not reset the used refresh count.
-- By default, manual refreshes are only available during the first 10 minutes of the game.
-
-The host can customize the shared refresh limit and deadline through the developer console.
+- **Normal OMG modes (`OMG`, `OMG80`, `OMGULT`, `OMG200`):**
+  - Unlimited refreshes while you have **not yet spent any skill point** and are **below level 4**.
+  - Once you spend your first skill point (or reach level 4), your extra abilities are **locked** and precached asynchronously; `-omgrefresh` and `-spell` are disabled for your hero for the rest of the match.
+  - The legacy 10-minute deadline and shared refresh cap do not apply in normal OMG modes.
+- **OMGRA modes (`OMGRA`, `OMGRA80`, `OMGRA60`):**
+  - Manual `-omgrefresh` uses a shared cap across all players (default **15 refreshes** per match) and a time window (default first **10 minutes**), configurable by the host via console commands below.
+  - Disconnecting, reconnecting, or reloading the script does not reset the used count.
 
 ## 2. Re-roll Bot Abilities
 
 `-omgrefreshbot`
 
-Re-rolls the extra abilities of all five bots.
+Re-rolls the extra abilities of all unlocked bots.
 
 - Any player can use this command.
-- All five bots' extra abilities are refreshed simultaneously.
-- There is currently no refresh limit for this command.
+- **Normal OMG modes:** Available before the **`0:00` horn** (and while bots are below level 4). At `0:00` (or level 4), bots lock in their finalized abilities and precache them asynchronously.
+- **OMGRA modes:** Available throughout the match.
 - Bot refreshes do not consume the shared `-omgrefresh` quota.
 
 ## 3. Customize Ability Hotkeys
@@ -119,22 +119,24 @@ For example, `-spell 1 poison attack` replaces the first extra ability with Vipe
 - `number` corresponds to the extra ability index displayed by `-keys`.
 - `ability name` can be a partial match of the full internal ability name.
 - The requested ability must exist in `aba_spell_list.lua` and must not be banned.
+- In normal OMG modes, `-spell` follows the same lock rule as `-omgrefresh` (unlimited before spending your first skill point and below level 4; locked afterwards).
 
 # OMG Console Settings
 
-The following settings can be changed by the host through the developer console.
+The following settings can be changed by the host through the developer console. In normal OMG modes, manual refreshes are governed by the skill-point / level-4 lock instead, so these settings only apply to **OMGRA** modes.
 
 | Console Command | Default | Description |
 |---|---:|---|
-| `omg_refresh_limit <number>` | 25 | Maximum number of manual player refreshes shared by all players in a single game. |
-| `omg_refresh_deadline <minutes>` | 10 | Number of minutes after the game starts during which manual player refreshes are allowed. |
+| `omg_refresh_limit <number>` | 15 | Maximum number of manual player refreshes shared by all players in a single match (OMGRA modes). |
+| `omg_refresh_deadline <minutes>` | 10 | Number of minutes after the game starts during which manual player refreshes are allowed (OMGRA modes). |
+| `OMGRefresh` | — | Re-rolls extra abilities for all unlocked heroes in normal OMG modes, or all heroes in OMGRA modes. |
 
 ## Examples
 
-- `omg_refresh_limit 50`: Allows all players to collectively refresh their extra abilities up to 50 times per game.
-- `omg_refresh_limit 0`: Disables manual player refreshes.
-- `omg_refresh_deadline 20`: Allows manual refreshes during the first 20 minutes of the game.
-- `omg_refresh_limit 50; omg_refresh_deadline 20`: Allows 50 shared manual refreshes within the first 20 minutes.
+- `omg_refresh_limit 50`: Allows all players to collectively refresh their extra abilities up to 50 times per match (OMGRA).
+- `omg_refresh_limit 0`: Disables manual player refreshes (OMGRA).
+- `omg_refresh_deadline 20`: Allows manual refreshes during the first 20 minutes of the game (OMGRA).
+- `omg_refresh_limit 50; omg_refresh_deadline 20`: Allows 50 shared manual refreshes within the first 20 minutes (OMGRA).
 
 **Note:** Automatic ability re-rolls upon death in OMGRA modes and bot refreshes are not counted toward the shared manual refresh limit.
 
@@ -142,7 +144,7 @@ The following settings can be changed by the host through the developer console.
 
 ## Player Reconnection Issues
 
-Excessive ability refreshes and dynamic resource loading may contribute to oversized network initialization messages when disconnected players attempt to reconnect.
+Excessive dynamic hero precaching (`PrecacheUnitByNameAsync`) can bloat Source 2 string tables and cause oversized network initialization messages when disconnected players attempt to reconnect.
 
 SteamNetworkingSockets imposes a maximum outgoing message size of 524,288 bytes (512 KiB). When a message exceeds this limit, the server may report:
 
@@ -153,21 +155,8 @@ SteamNetworkingSockets imposes a maximum outgoing message size of 524,288 bytes 
 
 This may prevent disconnected players from reconnecting even when other players can continue playing normally.
 
-To reduce the risk:
-
-- Keep the shared player refresh limit relatively low.
-- Avoid excessive use of `-omgrefreshbot`.
-- Avoid repeatedly replacing abilities using `-spell`.
-- Be aware that OMGRA modes may generate additional dynamic ability changes through automatic re-rolls upon death.
-
-A conservative starting configuration is:
-
-```text
-omg_refresh_limit 25
-omg_refresh_deadline 10
-```
-
-The shared refresh limit is intended to mitigate this issue, but it does not guarantee successful reconnections.
+- **Normal OMG modes (`OMG`, `OMG80`, `OMGULT`, `OMG200`):** Hero precaching is deferred until each hero locks in its final abilities (first skill point spent or level 4 for humans; `0:00` or level 4 for bots), matched precisely by `spell.owner` and executed serially. Unlimited refreshes before lock-in do not precache discarded abilities.
+- **OMGRA modes (`OMGRA`, `OMGRA80`, `OMGRA60`):** Automatic re-rolls upon death still precache newly rolled heroes over the course of a long match, which may increase network snapshot size. Keep `omg_refresh_limit` conservative in OMGRA if reconnection stability is a concern.
 
 ## Ability Compatibility
 

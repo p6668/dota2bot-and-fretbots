@@ -167,6 +167,12 @@ function Buff:Init()
     local tMode = GameModes[SelectGameMode()]
     bBuffFlags.morespells.enable = tMode.moreSpells
     bBuffFlags.morespells.rerollOnDeath = tMode.rerollOnDeath == true
+    if SpellMode.SetEnabled then
+        SpellMode.SetEnabled(bBuffFlags.morespells.enable)
+    end
+    if SpellMode.SetRerollOnDeath then
+        SpellMode.SetRerollOnDeath(bBuffFlags.morespells.rerollOnDeath)
+    end
     if SpellMode.SetBotUltimateCount then
         SpellMode.SetBotUltimateCount(tMode.botUltimates or 1)
     end
@@ -182,10 +188,11 @@ function Buff:Init()
     BuffGodmode.DifficultyMultiplier = tMode.DifficultyMultiplier
     bBuffFlags.godmode = BuffGodmode
 
-    -- How many times all players combined may use '-omgrefresh'. Set in the console with 'omg_refresh_limit <n>'.
+    -- How many times all players combined may use '-omgrefresh' in OMGRA modes (normal OMG uses the
+    -- skill-point / level-4 lock instead, with unlimited refreshes before locking). Set with 'omg_refresh_limit <n>'.
     -- Globals, so the convar is registered once and the shared used count survives script_reload_code.
     if not BuffRefreshConvarRegistered then
-        Convars:RegisterConvar('omg_refresh_limit', '15', "Total shared uses of -omgrefresh per match (OMG modes)", 0)
+        Convars:RegisterConvar('omg_refresh_limit', '15', "Total shared uses of -omgrefresh per match (OMGRA modes)", 0)
         BuffRefreshConvarRegistered = true
     end
     -- Migrate old per-player counts on hot reload, without restoring spent uses.
@@ -199,10 +206,10 @@ function Buff:Init()
         BuffRefreshUsed = 0
     end
 
-    -- '-omgrefresh' stops working this many minutes after the game clock starts. Set in the console with
-    -- 'omg_refresh_deadline <minutes>'.
+    -- '-omgrefresh' deadline for OMGRA modes (normal OMG uses the skill-point / level-4 lock instead).
+    -- Set in the console with 'omg_refresh_deadline <minutes>'.
     if not BuffRefreshDeadlineConvarRegistered then
-        Convars:RegisterConvar('omg_refresh_deadline', '10', "Minutes after the game starts until -omgrefresh stops working (OMG modes)", 0)
+        Convars:RegisterConvar('omg_refresh_deadline', '10', "Minutes after the game starts until -omgrefresh stops working (OMGRA modes)", 0)
         BuffRefreshDeadlineConvarRegistered = true
     end
 
@@ -224,7 +231,25 @@ function Buff:Init()
             return
         end
 
-        -- too late: the game clock is past the deadline (the clock is negative before the horn)
+        local hero = PlayerResource:GetSelectedHeroEntity(nPlayerID)
+
+        -- Normal OMG modes defer precaching until the player locks in (first skill point spent or level 4);
+        -- while unlocked, refreshes are unlimited (the legacy 10-minute deadline and shared 15-use cap are disabled).
+        if not bBuffFlags.morespells.rerollOnDeath then
+            if SpellMode.IsRefreshLocked and SpellMode.IsRefreshLocked(hero) then
+                GameRules:SendCustomMessage(sPlayerName..': -omgrefresh is locked once you spend a skill point or reach level 4.', 0, 0)
+                return
+            end
+
+            if SpellMode.RequestRefresh(hero) then
+                GameRules:SendCustomMessage('Refreshing '..sPlayerName..'\'s extra spells...', 0, 0)
+            else
+                GameRules:SendCustomMessage(sPlayerName..': your extra spells aren\'t ready (not handed out yet, or a refresh is in progress).', 0, 0)
+            end
+            return
+        end
+
+        -- OMGRA modes (reroll on death): keep the deadline and shared limit for manual -omgrefresh.
         local nDeadline = math.max(Convars:GetInt('omg_refresh_deadline') or 10, 0)
         if GameRules:GetDOTATime(false, false) > nDeadline * 60 then
             GameRules:SendCustomMessage(sPlayerName..': -omgrefresh is only available in the first '..nDeadline..' minutes of the game.', 0, 0)
@@ -238,7 +263,6 @@ function Buff:Init()
             return
         end
 
-        local hero = PlayerResource:GetSelectedHeroEntity(nPlayerID)
         if SpellMode.RequestRefresh(hero) then
             BuffRefreshUsed = nUsed + 1
             GameRules:SendCustomMessage('Refreshing '..sPlayerName..'\'s extra spells... ('..(nLimit - nUsed - 1)..' shared uses left)', 0, 0)
@@ -291,7 +315,7 @@ function Buff:Init()
                         elseif hero.spellDeathReroll == nil and not hero:IsReincarnating() then
                             hero.spellDeathReroll = false
                         end
-                        if hero.spellDeathReroll == false and SpellMode.RequestRefresh(hero) then
+                        if hero.spellDeathReroll == false and SpellMode.RequestRefresh(hero, true) then
                             hero.spellDeathReroll = true
                         end
                     end

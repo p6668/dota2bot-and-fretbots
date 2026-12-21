@@ -15,7 +15,15 @@ local SPL = require('bots/FunLib/aba_spell_list')
 
 require('bots/Buff/Helper')
 
-local PrecacheUnit = {}
+-- Precache state lives in globals so hot reloads (script_reload_code) keep cached heroes and in-flight queue state.
+BuffPrecacheUnits = BuffPrecacheUnits or {}
+BuffPrecacheState = BuffPrecacheState or {
+    queue    = {},
+    queued   = {},
+    busy     = false,
+    token    = 0,
+    watchdog = nil,
+}
 local AbilityPickedList = {}
 local AbilityIncompatibility = {}
 
@@ -29,6 +37,21 @@ end
 
 local function HasFlag(val, flag)
     return math.floor(val / flag) % 2 == 1
+end
+
+local SpellByName = {}
+local SpellOwnerByName = {}
+local SpellIsInnateByName = {}
+for _, spell in pairs(SPL['SpellsMap']) do
+    if spell and spell.name then
+        SpellByName[spell.name] = spell
+        if spell.owner then
+            SpellOwnerByName[spell.name] = spell.owner
+        end
+        if spell.type and HasFlag(spell.type, SPL.SPELL_TYPE_INNATE) then
+            SpellIsInnateByName[spell.name] = true
+        end
+    end
 end
 
 local function AddIncompatible(...)
@@ -269,33 +292,115 @@ local function BuildAbilityLevelUpList(nBasicNames, nUltNames, rules)
     return slotted
 end
 
-local function PrecacheUnits(nTeams, nAbilitiesBasic, nAbilitiesUltimate)
-    for _, team in pairs({DOTA_TEAM_GOODGUYS, DOTA_TEAM_BADGUYS}) do
-        for _, hero in pairs(nTeams[team]) do
-            local sHeroName = hero:GetUnitName()
-            if PrecacheUnit[sHeroName] == nil then PrecacheUnit[sHeroName] = true end
+local PRECACHE_STEP_DELAY = 0.03
+local PRECACHE_TIMEOUT    = 8.0
+
+local function ProcessPrecacheQueue()
+    local tState = BuffPrecacheState
+    if tState.busy then return end
+
+    local sHeroName
+    while #tState.queue > 0 do
+        local sNext = table.remove(tState.queue, 1)
+        tState.queued[sNext] = nil
+        if not BuffPrecacheUnits[sNext] then
+            sHeroName = sNext
+            break
         end
     end
 
-    for sHeroName, _ in pairs(Role['hero_roles']) do
-        local sHeroNameStripped = string.gsub(sHeroName, 'npc_dota_hero_', '')
-        for i = 1, #nAbilitiesBasic do
-            if string.find(nAbilitiesBasic[i].name, sHeroNameStripped) then
-                if PrecacheUnit[sHeroName] == nil then
-                    PrecacheUnitByNameAsync(sHeroName, function () print(sHeroName .. ' is cached!') end)
-                    PrecacheUnit[sHeroName] = true
-                end
-            end
-        end
+    if not sHeroName then return end
 
-        for i = 1, #nAbilitiesUltimate do
-            if string.find(nAbilitiesUltimate[i].name, sHeroNameStripped) then
-                if PrecacheUnit[sHeroName] == nil then
-                    PrecacheUnitByNameAsync(sHeroName, function () print(sHeroName .. ' is cached!') end)
-                    PrecacheUnit[sHeroName] = true
+    BuffPrecacheUnits[sHeroName] = true
+    tState.busy = true
+    tState.token = (tState.token or 0) + 1
+    local nMyToken = tState.token
+
+    local function Finish(bTimedOut)
+        if tState.token ~= nMyToken then return end
+        tState.token = nMyToken + 1
+        if tState.watchdog and Timers then
+            Timers:RemoveTimer(tState.watchdog)
+            tState.watchdog = nil
+        end
+        if bTimedOut then
+            print('[SpellsMore] precache timed out for ' .. sHeroName .. ', continuing queue')
+        else
+            print(sHeroName .. ' is cached!')
+        end
+        tState.busy = false
+        if #tState.queue > 0 then
+            if Timers then
+                Timers:CreateTimer(PRECACHE_STEP_DELAY, function()
+                    ProcessPrecacheQueue()
+                end)
+            else
+                ProcessPrecacheQueue()
+            end
+        end
+    end
+
+    -- Watchdog: prevent a dropped async callback from stalling the serial queue permanently.
+    if Timers then
+        tState.watchdog = Timers:CreateTimer(PRECACHE_TIMEOUT, function()
+            Finish(true)
+        end)
+    end
+
+    local ok, sErr = pcall(function()
+        PrecacheUnitByNameAsync(sHeroName, function()
+            Finish(false)
+        end)
+    end)
+    if not ok then
+        print('[SpellsMore] PrecacheUnitByNameAsync failed for ' .. sHeroName .. ': ' .. tostring(sErr))
+        Finish(true)
+    end
+end
+
+local function MarkLobbyHeroesPrecached(nTeams)
+    if nTeams then
+        for _, team in pairs({DOTA_TEAM_GOODGUYS, DOTA_TEAM_BADGUYS}) do
+            for _, hHero in pairs(nTeams[team] or {}) do
+                if hHero and not hHero:IsNull() then
+                    BuffPrecacheUnits[hHero:GetUnitName()] = true
                 end
             end
         end
+    elseif HeroList and HeroList.GetAllHeroes then
+        for _, hHero in ipairs(HeroList:GetAllHeroes()) do
+            if hHero and not hHero:IsNull() then
+                BuffPrecacheUnits[hHero:GetUnitName()] = true
+            end
+        end
+    end
+end
+
+local function EnqueueUnitPrecache(sHeroName)
+    if not sHeroName or sHeroName == '' then return end
+    if BuffPrecacheUnits[sHeroName] or BuffPrecacheState.queued[sHeroName] then return end
+    BuffPrecacheState.queued[sHeroName] = true
+    BuffPrecacheState.queue[#BuffPrecacheState.queue + 1] = sHeroName
+    ProcessPrecacheQueue()
+end
+
+local function PrecacheHeroSpells(hero, nTeams)
+    if not hero or hero:IsNull() then return end
+    MarkLobbyHeroesPrecached(nTeams)
+    for _, sAbilityName in ipairs(hero.spellAddedNames or {}) do
+        local sOwner = SpellOwnerByName[sAbilityName]
+        if sOwner then
+            EnqueueUnitPrecache(sOwner)
+        end
+    end
+end
+
+local function PrecacheSingleSpell(spell, nTeams)
+    if not spell then return end
+    MarkLobbyHeroesPrecached(nTeams)
+    local sOwner = spell.owner or SpellOwnerByName[spell.name]
+    if sOwner then
+        EnqueueUnitPrecache(sOwner)
     end
 end
 
@@ -1014,6 +1119,25 @@ function SM.SetBotUltimateCount(nCount)
     SM.botUltimateCount = math.max(COUNT_ULTIMATE, math.min(tonumber(nCount) or COUNT_ULTIMATE, #rules.ults))
 end
 
+SM.enabled = string.find(BuffActiveMode or '', '^omg') ~= nil
+function SM.SetEnabled(bEnabled)
+    SM.enabled = (bEnabled == true)
+end
+
+SM.rerollOnDeath = string.find(BuffActiveMode or '', '^omgra') ~= nil
+function SM.SetRerollOnDeath(bEnabled)
+    SM.rerollOnDeath = (bEnabled == true)
+end
+
+-- Normal OMG modes defer precaching until a hero locks in its extra spells; OMGRA re-rolls on every death.
+local function IsDeferredPrecacheMode()
+    return not SM.rerollOnDeath
+end
+
+function SM.IsDeferredPrecacheMode()
+    return IsDeferredPrecacheMode()
+end
+
 local fPreviousTime = -math.huge
 
 -- When the Aghanim upgrade that grants a displaced passive is bought:
@@ -1167,6 +1291,7 @@ local function RemoveAddedSpells(hero)
     hero.spellLevelUpList       = {}
     hero.spellLevelPrev         = 0 -- the new spells catch up to the hero's level right after the roll
     hero.spellInitDone          = nil
+    hero.spellPrecached         = nil
 end
 
 -- '-omgrefresh' re-rolls one hero only: its spells go back into the pool, unless another hero also has them
@@ -1188,13 +1313,137 @@ local function ReleasePickedSpells(hero)
     end
 end
 
--- called from the '-omgrefresh' chat command (bots/Buff/Buff.lua); the re-roll happens on the next tick
-function SM.RequestRefresh(hero)
-    if not hero then return false end
+-- Normal OMG lock-and-precache:
+--  * Humans may freely use -omgrefresh and -spell while they have not spent any skill point and are below level 4.
+--  * Bots may be refreshed with -omgrefreshbot before the 0:00 horn (GetDOTATime(false, true) < 0) and below level 4.
+--  * Once a hero locks, its finalized spells are enqueued into the serial async precache queue.
+local LOCK_LEVEL_THRESHOLD = 4
+
+local function HasSpentSkillPointFallback(hero)
+    local nLevel = hero:GetLevel()
+    if nLevel <= 0 then return false end
+    -- Ogre Magi's Dumb Luck innate starts with 0 ability points at level 1 (and grants extra points at level 2).
+    if nLevel == 1 and hero:GetUnitName() == 'npc_dota_hero_ogre_magi' then
+        return false
+    end
+    return hero:GetAbilityPoints() < nLevel
+end
+
+local function ShouldLockHero(hero)
+    if not IsDeferredPrecacheMode() then return false end
+    if not hero or hero:IsNull() then return false end
+    if hero.spellRefreshLocked then return true end
+    if hero:GetLevel() >= LOCK_LEVEL_THRESHOLD then return true end
+
+    if IsHumanHero(hero) then
+        if hero.spellHasManualPoint or HasSpentSkillPointFallback(hero) then
+            hero.spellHasManualPoint = true
+            return true
+        end
+        return false
+    end
+
+    -- Bots spend level 1 points automatically on spawn, so lock them at the 0:00 horn (or level 4).
+    return GameRules:GetDOTATime(false, true) >= 0
+end
+
+local function LockAndPrecacheHero(hero, nTeams)
+    if not hero or hero:IsNull() then return end
+    hero.spellRefreshLocked = true
+    hero.spellRefreshRequest = nil
+    hero.spellForceRefresh = nil
+    hero.spellRefreshGen = BuffSpellRefreshGen or 0
+
+    if hero.spellInitDone and not hero.spellPrecached then
+        PrecacheHeroSpells(hero, nTeams)
+        hero.spellPrecached = true
+    end
+end
+
+function SM.IsRefreshLocked(hero)
+    if not hero or hero:IsNull() then return false end
+    if not IsDeferredPrecacheMode() then return false end
+    if ShouldLockHero(hero) then
+        LockAndPrecacheHero(hero)
+        return true
+    end
+    return false
+end
+
+-- Rebuild AbilityPickedList on global OMGRefresh without releasing ultimates owned by already-locked heroes.
+local function RebuildPickedListForGlobalRefresh(nTeams)
+    AbilityPickedList = {}
+    if not IsDeferredPrecacheMode() then return end
+    if not HeroList or not HeroList.GetAllHeroes then return end
+
+    for _, hHero in ipairs(HeroList:GetAllHeroes()) do
+        if hHero and not hHero:IsNull() then
+            if ShouldLockHero(hHero) then
+                LockAndPrecacheHero(hHero, nTeams)
+            end
+            if hHero.spellRefreshLocked then
+                for _, sName in ipairs(hHero.spellAddedNames or {}) do
+                    local spell = SpellByName[sName]
+                    if spell then AbilityPickedList[spell] = true end
+                end
+            end
+        end
+    end
+end
+
+-- called from '-omgrefresh' (Buff.lua), '-omgrefreshbot' (SpellsMore.lua), and OMGRA death re-roll (Buff.lua);
+-- the re-roll happens on the next tick. Pass bForce = true for OMGRA death re-rolls.
+function SM.RequestRefresh(hero, bForce)
+    if not hero or hero:IsNull() then return false end
+    if not bForce and SM.IsRefreshLocked(hero) then return false end
     if not hero.spellInitDone or hero.spellRefreshRequest then return false end
     hero.spellRefreshRequest = true
+    if bForce then hero.spellForceRefresh = true end
     return true
 end
+
+local function GetEventPlayerID(tEvent)
+    if not tEvent then return nil end
+    local nPlayerID = tEvent.PlayerID
+    if nPlayerID == nil then nPlayerID = tEvent.playerid end
+    if nPlayerID == nil and tEvent.player ~= nil then
+        local hPlayer = EntIndexToHScript(tEvent.player)
+        if hPlayer and not hPlayer:IsNull() and hPlayer.GetPlayerID then
+            nPlayerID = hPlayer:GetPlayerID()
+        end
+    end
+    return nPlayerID
+end
+
+-- Detect the first manual skill point spent by a human hero immediately, avoiding level-1 innate/Ogre Magi/helper quirks.
+if SpellsMoreLearnedListener then StopListeningToGameEvent(SpellsMoreLearnedListener) end
+SpellsMoreLearnedListener = ListenToGameEvent('dota_player_learned_ability', function(tEvent)
+    local fnErrHandler = (debug and debug.traceback) or tostring
+    local ok, sErr = xpcall(function()
+        if not SM.enabled or not IsDeferredPrecacheMode() then return end
+        if GameRules:State_Get() < DOTA_GAMERULES_STATE_PRE_GAME then return end
+
+        local nPlayerID = GetEventPlayerID(tEvent)
+        if nPlayerID == nil or not PlayerResource:IsValidPlayerID(nPlayerID) then return end
+        if PlayerResource:IsFakeClient(nPlayerID) then return end
+
+        local sAbilityName = tEvent and tEvent.abilityname
+        if sAbilityName and (sAbilityName == 'generic_hidden' or SpellIsInnateByName[sAbilityName]) then
+            return
+        end
+
+        local hero = PlayerResource:GetSelectedHeroEntity(nPlayerID)
+        if not hero or hero:IsNull() or not hero:IsRealHero() then return end
+
+        hero.spellHasManualPoint = true
+        if not hero.spellRefreshLocked then
+            LockAndPrecacheHero(hero)
+        end
+    end, fnErrHandler)
+    if not ok then
+        print('[SpellsMore] learned ability handler error: ' .. tostring(sErr))
+    end
+end, nil)
 
 -- Safety net: an Aghanim ability that stays hidden although the hero owns the upgrade (e.g. Keeper of the Light's
 -- Will-O-Wisp after buying the Scepter). The engine normally unhides it itself; if a swap in this script left a
@@ -1567,7 +1816,7 @@ local function ReplaceNewSpell(hero, nIndex, sQuery)
 
     local spell = tFound[1]
     local sNew = spell.name
-    local sHeroStripped = string.gsub(hero:GetUnitName(), 'npc_dota_hero_', '')
+    local sHeroName = hero:GetUnitName()
 
     -- 2) rules
     if spell.banned and not IsUnlockedAutoCast(spell, hero) then
@@ -1576,7 +1825,7 @@ local function ReplaceNewSpell(hero, nIndex, sQuery)
     if sNew == sOld then
         return false, 'new spell ' .. nIndex .. ' already is ' .. sNew
     end
-    if string.find(sNew, sHeroStripped, 1, true) then
+    if spell.owner == sHeroName then
         return false, sNew .. " is this hero's own spell"
     end
     if hero:HasAbility(sNew) then
@@ -1617,13 +1866,6 @@ local function ReplaceNewSpell(hero, nIndex, sQuery)
     if not hNew then
         return false, sNew .. ' could not be added to the hero'
     end
-
-    local tTeams = { [DOTA_TEAM_GOODGUYS] = {}, [DOTA_TEAM_BADGUYS] = {} }
-    for _, hHero in ipairs(HeroList:GetAllHeroes()) do
-        local tTeam = tTeams[hHero:GetTeam()]
-        if tTeam then tTeam[#tTeam + 1] = hHero end
-    end
-    PrecacheUnits(tTeams, { spell }, {})
 
     local nLevel = math.min(nOldLevel, hNew:GetMaxLevel())
     if nLevel > 0 then hNew:SetLevel(nLevel) end
@@ -1670,6 +1912,12 @@ local function ReplaceNewSpell(hero, nIndex, sQuery)
         if w.ability == sOld then w.ability = sNew end
     end
 
+    -- In OMGRA (non-deferred mode), precache the confirmed replacement immediately via the serial queue.
+    -- In normal OMG, precaching is deferred until the hero locks in its spells.
+    if not IsDeferredPrecacheMode() then
+        PrecacheSingleSpell(spell)
+    end
+
     -- the pick list: the old spell goes back into the pool (unless another hero has it), the new one is taken
     local bOtherHasOld = false
     for _, hOther in ipairs(HeroList:GetAllHeroes()) do
@@ -1700,19 +1948,29 @@ local function HandleHotkeyChat(tEvent)
     local sText = string.lower(((tEvent.text or ''):gsub('^%s*(.-)%s*$', '%1')))
     local sArg1, sArg2
 
-    -- -omgrefreshbot: re-roll the new spells of every bot (humans are not touched)
+    -- -omgrefreshbot: re-roll the new spells of every unlocked bot (humans are not touched)
     if sText == '-omgrefreshbot' then
-        local nBots = 0
+        if not SM.enabled then
+            SayToAll('[SpellsMore] -omgrefreshbot only works in OMG modes.')
+            return
+        end
+
+        local nBots, nLocked = 0, 0
         for _, hBot in ipairs(HeroList:GetAllHeroes()) do
             local nPlayerID = hBot:GetPlayerOwnerID()
-            if hBot:IsRealHero() and nPlayerID and nPlayerID >= 0 and PlayerResource:IsFakeClient(nPlayerID)
-            and SM.RequestRefresh(hBot) then
-                nBots = nBots + 1
+            if hBot:IsRealHero() and nPlayerID and nPlayerID >= 0 and PlayerResource:IsFakeClient(nPlayerID) then
+                if SM.IsRefreshLocked(hBot) then
+                    if hBot.spellInitDone then nLocked = nLocked + 1 end
+                elseif SM.RequestRefresh(hBot) then
+                    nBots = nBots + 1
+                end
             end
         end
 
         if nBots > 0 then
             SayToAll('[SpellsMore] re-rolling the new spells of ' .. nBots .. ' bots')
+        elseif nLocked > 0 then
+            SayToAll('[SpellsMore] bot spells are locked after 0:00 (or level 4).')
         else
             SayToAll('[SpellsMore] no bot has new spells to re-roll yet')
         end
@@ -1735,6 +1993,11 @@ local function HandleHotkeyChat(tEvent)
     if bSpellUsage or sSpellNum then
         if bSpellUsage then
             SayToAll('[SpellsMore] choose a new spell:  -spell <number> <name>   e.g.  -spell 1 poison_attack   (numbers: see -keys; the name can be a part of the full name)')
+            return
+        end
+
+        if SM.IsRefreshLocked(hero) then
+            SayToAll('[SpellsMore] -spell is locked once you spend a skill point or reach level 4.')
             return
         end
 
@@ -1847,7 +2110,7 @@ end, nil)
 --   tier 1: melee/range still has to fit, the role and clicker-role filters are dropped
 --   tier 2: only the hard rules
 -- every spell gets at least a small score, so the weighted pick can choose it
-local function BuildRelaxedUltPools(hero, sHeroNameStripped, nTeam)
+local function BuildRelaxedUltPools(hero, sHeroName, nTeam)
     local tTier1, tTier2 = {}, {}
     local sAttack = IsRangedAttacker(hero) and 'range' or 'melee'
 
@@ -1856,7 +2119,7 @@ local function BuildRelaxedUltPools(hero, sHeroNameStripped, nTeam)
         and HasFlag(spell.type, SPL.SPELL_TYPE_ULTIMATE)
         and (not spell.banned or IsUnlockedAutoCast(spell, hero))
         and not IsBotBanned(spell, hero)
-        and not string.find(spell.name, sHeroNameStripped)
+        and spell.owner ~= sHeroName
         then
             local nScore = math.max(GetSpellScore(spell, hero, nTeam), 0.01)
             tTier2[spell] = nScore
@@ -1875,19 +2138,31 @@ function SM.InitMoreSpells(hero, nTeams)
     if hero.spellLevelPrev   == nil then hero.spellLevelPrev   = 0 end
     if hero.spellLevelUpList == nil then hero.spellLevelUpList = {} end
 
-    -- OMGRefresh: every hero re-rolls, so ultimates picked by others are free again
+    -- Normal OMG: lock and enqueue precache as soon as the hero meets its lock condition.
+    if IsDeferredPrecacheMode() and ShouldLockHero(hero) then
+        LockAndPrecacheHero(hero, nTeams)
+    end
+
+    -- OMGRefresh: re-roll every unlocked hero while keeping locked heroes' spells reserved in AbilityPickedList.
     local nRefreshGen = BuffSpellRefreshGen or 0
     if nPickedListGen ~= nRefreshGen then
         nPickedListGen = nRefreshGen
-        AbilityPickedList = {}
+        RebuildPickedListForGlobalRefresh(nTeams)
     end
     if hero.spellInitDone and (hero.spellRefreshGen or 0) ~= nRefreshGen then
-        RemoveAddedSpells(hero)
+        if IsDeferredPrecacheMode() and hero.spellRefreshLocked then
+            hero.spellRefreshGen = nRefreshGen
+        else
+            RemoveAddedSpells(hero)
+        end
     elseif hero.spellInitDone and hero.spellRefreshRequest then
-        ReleasePickedSpells(hero)
-        RemoveAddedSpells(hero)
+        if hero.spellForceRefresh or not (IsDeferredPrecacheMode() and hero.spellRefreshLocked) then
+            ReleasePickedSpells(hero)
+            RemoveAddedSpells(hero)
+        end
     end
     hero.spellRefreshRequest = nil
+    hero.spellForceRefresh = nil
 
     if not hero.spellInitDone and fDotaTime >= fPreviousTime + 0.65 then
         -- the hero's own hotkey layout, so OMGRefresh can restore it before re-rolling
@@ -1902,13 +2177,12 @@ function SM.InitMoreSpells(hero, nTeams)
         local abilities = { basic = {}, ult = {} }
         local sHeroName = hero:GetUnitName()
         local nHeroPosition = Helper.GetPosition(hero, nTeams[hero:GetTeam()])
-        local sHeroNameStripped = string.gsub(sHeroName, 'npc_dota_hero_', '')
 
         for _, spell in pairs(SPL['SpellsMap']) do
             if  spell
             and (not spell.banned or IsUnlockedAutoCast(spell, hero))
             and not IsBotBanned(spell, hero)
-            and not string.find(spell.name, sHeroNameStripped)
+            and spell.owner ~= sHeroName
             and GetSpellRoles(spell, hero)[IsRangedAttacker(hero) and 'range' or 'melee'] == 1
             and HasSpellHeroRoles(spell, hero)
             then
@@ -1966,7 +2240,7 @@ function SM.InitMoreSpells(hero, nTeams)
 
         -- the strict pool left a shortfall: fill up from the relaxed pools (tier 1, then tier 2)
         if not bPassiveOnly and #ultimateAbilities < nUltCount then
-            local tTier1, tTier2 = BuildRelaxedUltPools(hero, sHeroNameStripped, nTeams[hero:GetTeam()])
+            local tTier1, tTier2 = BuildRelaxedUltPools(hero, sHeroName, nTeams[hero:GetTeam()])
             for nTier, tPool in ipairs({ tTier1, tTier2 }) do
                 if #ultimateAbilities >= nUltCount then break end
                 local tExtra = GetAbilityBuild(hero, nUltCount - #ultimateAbilities, tPool, false)
@@ -2004,8 +2278,6 @@ function SM.InitMoreSpells(hero, nTeams)
             DebugSay(hero, string.format('%s picked basics: [%s]  ultimates: [%s]  (bot=%s)', sHeroName,
                 table.concat(tBasicNames, ', '), table.concat(tUltNames, ', '), tostring(not IsHumanHero(hero))))
         end
-
-        PrecacheUnits(nTeams, basicAbilities, ultimateAbilities)
 
         -- assign spells
         -- some abilities needs other abilities, i.e.
@@ -2127,7 +2399,6 @@ function SM.InitMoreSpells(hero, nTeams)
                         local tNewHelpers = {}
                         AddNewSpell(hero, tNew.name, true, tNewHelpers)
                         AddHelperAbilities(hero, tNewHelpers)
-                        PrecacheUnits(nTeams, { tNew }, {})
                         tEntry.list[tEntry.idx] = tNew
                         tHotkeyResults[#tHotkeyResults + 1] = tOld.name .. ' -> passive ' .. tNew.name
                     else
@@ -2164,8 +2435,18 @@ function SM.InitMoreSpells(hero, nTeams)
         hero.spellLevelUpList = BuildAbilityLevelUpList(abilities.basic, abilities.ult, tHeroRules)
 
         hero.spellInitDone = true
+        hero.spellPrecached = false
         hero.spellRefreshGen = nRefreshGen
         fPreviousTime = fDotaTime
+
+        if not IsDeferredPrecacheMode() then
+            -- OMGRA (rerollOnDeath): precache the finalized spells right away via the serial queue.
+            PrecacheHeroSpells(hero, nTeams)
+            hero.spellPrecached = true
+        elseif ShouldLockHero(hero) then
+            -- Normal OMG: the hero already met the lock condition (e.g. spent a skill point before rollout).
+            LockAndPrecacheHero(hero, nTeams)
+        end
     end
 
     RestoreUnlockedUpgrades(hero)
