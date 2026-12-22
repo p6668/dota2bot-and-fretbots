@@ -1944,6 +1944,26 @@ local function ReplaceNewSpell(hero, nIndex, sQuery)
         sNew, sKey, hNew:GetLevel(), tostring(bWasHidden), tostring(hNew:IsHidden()), tostring(hNew:IsActivated()))
 end
 
+-- Build the same per-team hero table Buff.lua passes to InitMoreSpells, for synchronous refreshes outside the timer loop.
+local function BuildTeamHeroTable()
+    local tTeams = {
+        [DOTA_TEAM_GOODGUYS] = {},
+        [DOTA_TEAM_BADGUYS]  = {},
+    }
+    for _, nTeam in ipairs({ DOTA_TEAM_GOODGUYS, DOTA_TEAM_BADGUYS }) do
+        local nPlayerCount = PlayerResource:GetPlayerCountForTeam(nTeam)
+        for j = 1, nPlayerCount do
+            local nPlayerID = PlayerResource:GetNthPlayerIDOnTeam(nTeam, j)
+            local hPlayer = PlayerResource:GetPlayer(nPlayerID)
+            local hHero = (hPlayer and hPlayer:GetAssignedHero()) or PlayerResource:GetSelectedHeroEntity(nPlayerID)
+            if hHero and not hHero:IsNull() then
+                table.insert(tTeams[nTeam], hHero)
+            end
+        end
+    end
+    return tTeams
+end
+
 local function HandleHotkeyChat(tEvent)
     local sText = string.lower(((tEvent.text or ''):gsub('^%s*(.-)%s*$', '%1')))
     local sArg1, sArg2
@@ -1955,13 +1975,14 @@ local function HandleHotkeyChat(tEvent)
             return
         end
 
+        local tTeams = BuildTeamHeroTable()
         local nBots, nLocked = 0, 0
         for _, hBot in ipairs(HeroList:GetAllHeroes()) do
             local nPlayerID = hBot:GetPlayerOwnerID()
             if hBot:IsRealHero() and nPlayerID and nPlayerID >= 0 and PlayerResource:IsFakeClient(nPlayerID) then
                 if SM.IsRefreshLocked(hBot) then
                     if hBot.spellInitDone then nLocked = nLocked + 1 end
-                elseif SM.RequestRefresh(hBot) then
+                elseif SM.RefreshHeroNow(hBot, false, tTeams) then
                     nBots = nBots + 1
                 end
             end
@@ -2130,8 +2151,8 @@ local function BuildRelaxedUltPools(hero, sHeroName, nTeam)
     return tTier1, tTier2
 end
 
-function SM.InitMoreSpells(hero, nTeams)
-    if not hero then return end
+function SM.InitMoreSpells(hero, nTeams, bImmediate)
+    if not hero or hero:IsNull() then return end
 
     local fDotaTime = GameRules:GetDOTATime(false, true)
 
@@ -2164,7 +2185,7 @@ function SM.InitMoreSpells(hero, nTeams)
     hero.spellRefreshRequest = nil
     hero.spellForceRefresh = nil
 
-    if not hero.spellInitDone and fDotaTime >= fPreviousTime + 0.65 then
+    if not hero.spellInitDone and (bImmediate or fDotaTime >= fPreviousTime + 0.65) then
         -- the hero's own hotkey layout, so OMGRefresh can restore it before re-rolling
         if not hero.spellOrigSlots then
             hero.spellOrigSlots = {}
@@ -2437,7 +2458,9 @@ function SM.InitMoreSpells(hero, nTeams)
         hero.spellInitDone = true
         hero.spellPrecached = false
         hero.spellRefreshGen = nRefreshGen
-        fPreviousTime = fDotaTime
+        if not bImmediate then
+            fPreviousTime = fDotaTime
+        end
 
         if not IsDeferredPrecacheMode() then
             -- OMGRA (rerollOnDeath): precache the finalized spells right away via the serial queue.
@@ -2478,6 +2501,50 @@ function SM.InitMoreSpells(hero, nTeams)
             end
         end
     end
+end
+
+-- Synchronously refresh one hero right away so chat commands work even while the game is paused.
+function SM.RefreshHeroNow(hero, bForce, nTeams)
+    if not SM.RequestRefresh(hero, bForce) then return false end
+    local fnErrHandler = (debug and debug.traceback) or tostring
+    local ok, sErr = xpcall(function()
+        SM.InitMoreSpells(hero, nTeams or BuildTeamHeroTable(), true)
+    end, fnErrHandler)
+    if not ok then
+        hero.spellRefreshRequest = nil
+        hero.spellForceRefresh = nil
+        print('[SpellsMore] immediate refresh error: ' .. tostring(sErr))
+        SayToAll('[SpellsMore] refresh error: ' .. string.sub(tostring(sErr), 1, 180))
+        return false
+    end
+    return true
+end
+
+-- Synchronously process a global OMGRefresh (after BuffSpellRefreshGen was bumped), so it works while paused.
+function SM.RefreshAllNow()
+    if not SM.enabled then return 0 end
+    if GameRules:State_Get() < DOTA_GAMERULES_STATE_PRE_GAME then return 0 end
+
+    local tTeams = BuildTeamHeroTable()
+    local nRefreshed = 0
+    local fnErrHandler = (debug and debug.traceback) or tostring
+    for _, nTeam in ipairs({ DOTA_TEAM_GOODGUYS, DOTA_TEAM_BADGUYS }) do
+        for _, hHero in ipairs(tTeams[nTeam]) do
+            if hHero and not hHero:IsNull() and hHero.spellInitDone then
+                local bLocked = IsDeferredPrecacheMode() and (hHero.spellRefreshLocked or ShouldLockHero(hHero))
+                local ok, sErr = xpcall(function()
+                    SM.InitMoreSpells(hHero, tTeams, true)
+                end, fnErrHandler)
+                if not ok then
+                    print('[SpellsMore] global refresh error: ' .. tostring(sErr))
+                    SayToAll('[SpellsMore] refresh error: ' .. string.sub(tostring(sErr), 1, 180))
+                elseif not bLocked then
+                    nRefreshed = nRefreshed + 1
+                end
+            end
+        end
+    end
+    return nRefreshed
 end
 
 return SM

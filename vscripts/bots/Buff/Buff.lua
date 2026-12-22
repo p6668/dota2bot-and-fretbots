@@ -241,7 +241,7 @@ function Buff:Init()
                 return
             end
 
-            if SpellMode.RequestRefresh(hero) then
+            if SpellMode.RefreshHeroNow(hero) then
                 GameRules:SendCustomMessage('Refreshing '..sPlayerName..'\'s extra spells...', 0, 0)
             else
                 GameRules:SendCustomMessage(sPlayerName..': your extra spells aren\'t ready (not handed out yet, or a refresh is in progress).', 0, 0)
@@ -263,7 +263,7 @@ function Buff:Init()
             return
         end
 
-        if SpellMode.RequestRefresh(hero) then
+        if SpellMode.RefreshHeroNow(hero) then
             BuffRefreshUsed = nUsed + 1
             GameRules:SendCustomMessage('Refreshing '..sPlayerName..'\'s extra spells... ('..(nLimit - nUsed - 1)..' shared uses left)', 0, 0)
         else
